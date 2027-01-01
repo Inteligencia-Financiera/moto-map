@@ -1,7 +1,7 @@
 # Plan del proyecto — Moto Map
 
 > Documento vivo. Se actualiza cada vez que tomamos una decisión.
-> Estado actual: **plan aprobado**. Todavía no hay código. Siguiente paso: Fase 0.
+> Estado actual: **Fase 0 (laboratorio de pruebas) en curso**. Resultados en `docs/LAB.md`.
 > Última actualización: 2027-01-01
 
 ## 1. Qué es
@@ -28,12 +28,12 @@ Una **app web instalable (PWA)** para iPhone, pensada para viajar en moto. Prime
 | Nombres en el mapa | **Idioma local del país + inglés**, los dos con el mismo tamaño y en dos líneas: tailandés + inglés en Tailandia, jemer + inglés en Camboya, español + inglés en Perú. Si los dos nombres son iguales (Lima / Lima) o el país es de habla inglesa, se muestra una sola línea. |
 | Cobertura | **Mundo entero con conexión.** Sin conexión, descarga **por país o por provincia**, uno cada vez. |
 | Datos de usuario | **Google Drive del propio usuario** (una hoja de cálculo de Google Sheets que crea la app). Los datos se guardan primero en el teléfono y se sincronizan después. |
+| Unidades | **Kilómetros** por defecto, con opción de millas. |
 | Navegación paso a paso | **Más adelante.** De momento solo se muestra la posición GPS. |
 
 ## 3. Decisiones pendientes
 
-- [ ] **Nombre definitivo de la app.** "Moto Map" es provisional.
-- [ ] **Unidades:** propuesta de km por defecto, con opción de millas.
+- [ ] **Nombre definitivo de la app.** "Moto Map" es provisional; se decidirá más adelante.
 - [ ] **Colores de los carteles** de carretera según el tipo (se verá con un prototipo).
 - [ ] ¿**Dominio propio**? Opcional, unos 10 USD al año. Facilita el trámite con Google y queda más profesional.
 
@@ -50,7 +50,7 @@ iPhone (PWA en Safari / pantalla de inicio)
  │
  ├──► Mapa online: teselas vectoriales de OpenStreetMap (OpenFreeMap u otra fuente gratis)
  ├──► Mapas descargables: Cloudflare Worker (puerta) ──► GitHub Releases
- ├──► Rutas por carretera (con conexión): motor de rutas externo (GraphHopper/OSRM/Valhalla)
+ ├──► Rutas por carretera (con conexión): Valhalla de FOSSGIS (perfil moto), con OSRM de FOSSGIS como alternativa
  └──► Google Drive / Sheets del usuario (login con Google, permiso drive.file)
 
 GitHub (Inteligencia-Financiera/moto-map)
@@ -79,6 +79,7 @@ Cloudflare Worker (gratis, no almacena nada)
   - 4 dígitos = provinciales.
   - Autopistas: M7, M9.
   - Rurales: código de provincia + número (ej. ชม.3009).
+- **Dibujo de nombres:** MapLibre no ordena bien las letras del jemer (probado). Los nombres de lugares se dibujan con el propio navegador (Canvas 2D) y se colocan en el mapa como imágenes. Así salen bien el jemer, el tailandés y cualquier otro alfabeto, con las fuentes del iPhone.
 - **Nombres:** en OpenStreetMap, `name` ya está en el idioma local de cada país (tailandés, jemer, español…) y `name:en` es el nombre en inglés. La app muestra los dos. Si falta el inglés, o si coincide con el local, se muestra una sola línea. Esto funciona igual en todo el mundo, sin configurar nada por país.
 
 ### 4.2 Datos del usuario en Google Drive
@@ -102,11 +103,12 @@ Cloudflare Worker (gratis, no almacena nada)
 
 ### 4.3 Mapas sin conexión
 
-- Se generan con **planetiler** a partir de OpenStreetMap, en formato **PMTiles**: un archivo por país o provincia.
+- Se generan con **planetiler** a partir de OpenStreetMap, en formato **PMTiles**: un archivo por país o provincia. Medido: Tailandia 379 MB (1 min 32 s de fabricación) y una provincia como Nan 9 MB.
+- Datos de origen: Geofabrik, con reintentos y openstreetmap.fr como alternativa (Geofabrik a veces rechaza conexiones desde GitHub).
 - El mapa **con conexión** del mundo entero sale de una fuente pública gratuita (OpenFreeMap u otra) y no cuesta nada. Lo que sigue es solo para los mapas **descargables**.
 - **Sistema híbrido:**
   - **Ya fabricados:** Tailandia (país + 77 provincias) y los países del sudeste asiático. Descarga al instante.
-  - **Bajo demanda:** cualquier otro país o provincia. La primera vez que alguien lo pide, la app avisa: *"Preparing your map, about 5–10 minutes"*. GitHub Actions lo fabrica y lo publica en Releases, y a partir de ahí queda disponible para todos al instante.
+  - **Bajo demanda:** cualquier otro país o provincia. La primera vez que alguien lo pide, la app avisa: *"Preparing your map, about 5 minutes"*. GitHub Actions lo fabrica y lo publica en Releases, y a partir de ahí queda disponible para todos al instante.
   - **Actualización:** una vez al mes, GitHub Actions vuelve a fabricar los mapas con datos nuevos de OSM y sustituye los antiguos.
 - **Países grandes** (EE. UU., Brasil, China, Rusia, India…): se descargan **solo por provincia o estado**, porque el país entero ocuparía varios GB. Cada archivo debe pesar menos de 2 GB, el límite de Releases.
 - **Recursos de la fábrica:** GitHub Actions es gratis en repositorios públicos (4 CPU, 16 GB de RAM, unos 14 GB de disco). Basta para cualquier país mediano o estado.

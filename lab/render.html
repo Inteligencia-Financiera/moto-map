@@ -64,6 +64,8 @@ map.on('load', () => {
           ['==', ['get', 'class'], 'town'], '13', '11'];
         map.setLayoutProperty(layer.id, 'text-field', '');
         map.setLayoutProperty(layer.id, 'icon-size', 1);
+        map.setLayoutProperty(layer.id, 'icon-allow-overlap', false);
+        map.setLayoutProperty(layer.id, 'icon-ignore-placement', false);
         map.setLayoutProperty(layer.id, 'icon-image', ['concat', 'lbl', SEP, en, SEP, local, SEP, size]);
       } else {
         map.setLayoutProperty(layer.id, 'text-field', bilingual);

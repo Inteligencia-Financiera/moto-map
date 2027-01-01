@@ -64,6 +64,8 @@ function bilingualLabels(map, canvas) {
       if (canvas) {
         map.setLayoutProperty(layer.id, 'text-field', '');
         map.setLayoutProperty(layer.id, 'icon-size', 1);
+        map.setLayoutProperty(layer.id, 'icon-allow-overlap', false);
+        map.setLayoutProperty(layer.id, 'icon-ignore-placement', false);
         map.setLayoutProperty(layer.id, 'icon-image', ['concat', 'lbl', SEP, EN, SEP, LOCAL, SEP, size]);
       } else {
         map.setLayoutProperty(layer.id, 'text-field', BILINGUAL);
