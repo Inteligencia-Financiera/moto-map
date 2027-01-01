@@ -314,12 +314,25 @@ const Lab = {
           ctrl.enqueue(chunk);
         },
       });
-      const dir = await this.opfsDir();
-      const handle = await dir.getFileHandle(name, { create: true });
-      const writable = await handle.createWritable();
-      await resp.body.pipeThrough(counter).pipeTo(writable);
+      const toOpfs = resp.body.pipeThrough(counter);
+      let where = 'OPFS';
+      try {
+        const dir = await this.opfsDir();
+        const handle = await dir.getFileHandle(name, { create: true });
+        await toOpfs.pipeTo(await handle.createWritable());
+      } catch (err) {
+        // Plan B: Cache API (worked for 300 MB on the iPhone). Download again.
+        log(id, `OPFS falló (${err.message}); probando con Cache API…`, 'warn');
+        try { await (await this.opfsDir()).removeEntry(name); } catch { /* ignore */ }
+        got = 0;
+        const again = await fetch(url);
+        await (await caches.open(MAPS_CACHE)).put(name, new Response(again.body.pipeThrough(new TransformStream({
+          transform(chunk, ctrl) { got += chunk.length; progressLine.textContent = `Descargando… ${mb(got)} / ${mb(size)}`; ctrl.enqueue(chunk); },
+        })), { headers: { 'Content-Length': String(size) } }));
+        where = 'Cache API';
+      }
       const s = ((performance.now() - t0) / 1000).toFixed(0);
-      log(id, `Descargado ${mb(got)} en ${s} s y guardado en el teléfono (OPFS).`, 'ok');
+      log(id, `Descargado ${mb(got)} en ${s} s y guardado en el teléfono (${where}).`, 'ok');
       await this.cacheStyleAssets();
       result('6 Descarga desde Releases', true, `${mb(got)} en ${s} s`);
     } catch (e) {
@@ -364,6 +377,10 @@ const Lab = {
       const dir = await this.opfsDir();
       let file;
       try { file = await (await dir.getFileHandle(name)).getFile(); } catch { file = null; }
+      if (!file || !file.size) {
+        const cached = await (await caches.open(MAPS_CACHE)).match(name);
+        file = cached ? new File([await cached.blob()], name) : null;
+      }
       if (!file) { log(id, 'Todavía no está descargado.', 'warn'); return; }
       log(id, `Archivo en el teléfono: ${mb(file.size)}. Conexión: ${navigator.onLine ? 'sí' : 'NO (modo avión)'}`);
       const archive = new pmtiles.PMTiles(new pmtiles.FileSource(file));
