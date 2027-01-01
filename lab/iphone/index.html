@@ -53,11 +53,9 @@
   <button onclick="Lab.install()">Comprobar</button><pre id="out-install"></pre></div>
 
 <div class="card"><h2>2. Almacenamiento</h2>
-  <p>Cuánto espacio deja iOS y si aguanta escribir un archivo grande (se borra después).</p>
-  <button onclick="Lab.storage(300)">Probar 300 MB</button>
-  <button class="secondary" onclick="Lab.storage(1000)">Probar 1 GB</button>
-  <button class="secondary" onclick="Lab.storageOpfs(1000)">Probar 1 GB (OPFS)</button>
-  <button class="secondary" onclick="Lab.storageOpfs(2000)">Probar 2 GB (OPFS)</button><pre id="out-storage"></pre></div>
+  <p>Cuánto espacio deja iOS y si aguanta escribir un archivo grande (se borra después). Haz esta prueba la última.</p>
+  <button onclick="Lab.storageOpfs(1000, this)">Probar 1 GB (OPFS)</button>
+  <button class="secondary" onclick="Lab.storageOpfs(2000, this)">Probar 2 GB (OPFS)</button><pre id="out-storage"></pre></div>
 
 <div class="card"><h2>3. Pantalla siempre encendida</h2>
   <p>Activa "Keep screen on" y deja el móvil quieto 2 minutos: no debería apagarse.</p>

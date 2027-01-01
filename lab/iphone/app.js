@@ -57,8 +57,8 @@ function bilingualLabels(map, canvas) {
       map.addImage(e.id, img, { pixelRatio: ratio });
     });
   }
-  const size = ['case', ['in', ['get', 'class'], ['literal', ['city', 'country', 'state']]], '15',
-    ['==', ['get', 'class'], 'town'], '13', '11'];
+  const size = ['case', ['in', ['get', 'class'], ['literal', ['city', 'country', 'state']]], '18',
+    ['==', ['get', 'class'], 'town'], '16', '14'];
   for (const layer of map.getStyle().layers) {
     if (layer.type === 'symbol' && layer['source-layer'] === 'place') {
       if (canvas) {
@@ -79,6 +79,14 @@ window.addEventListener('unhandledrejection', (e) => result('Error JS (promesa)'
 
 const protocol = new pmtiles.Protocol();
 maplibregl.addProtocol('pmtiles', protocol.tile);
+
+// Keep only one map alive at a time (each map holds a WebGL context and GPU memory).
+let activeMap = null;
+function newMap(options) {
+  if (activeMap) { try { activeMap.remove(); } catch { /* ignore */ } }
+  activeMap = new maplibregl.Map(options);
+  return activeMap;
+}
 
 const Lab = {
   async install() {
@@ -128,8 +136,11 @@ const Lab = {
     }
   },
 
-  async storageOpfs(sizeMb) {
+  async storageOpfs(sizeMb, btn) {
     const id = 'storage';
+    if (btn) btn.disabled = true;
+    const est = await navigator.storage.estimate();
+    log(id, `Espacio permitido: ${mb(est.quota)} · usado: ${mb(est.usage)}`);
     const test = `2 Almacenamiento OPFS ${sizeMb} MB`;
     try {
       const dir = await navigator.storage.getDirectory();
@@ -150,7 +161,7 @@ const Lab = {
       log(id, 'OPFS error: ' + e.message, 'bad');
       result(test, false, e.message);
       try { await (await navigator.storage.getDirectory()).removeEntry('storage-test.bin'); } catch { /* ignore */ }
-    }
+    } finally { if (btn) btn.disabled = false; }
   },
 
   async diagnose() {
@@ -197,8 +208,7 @@ const Lab = {
 
     log(id, 'Creando un mapa de prueba…');
     try {
-      if (this._diag) this._diag.remove();
-      const map = new maplibregl.Map({ container: 'map-diag', style: STYLE_URL, center: [100.77, 18.78], zoom: 9 });
+      const map = newMap({ container: 'map-diag', style: STYLE_URL, center: [100.77, 18.78], zoom: 9 });
       this._diag = map;
       this.watchMap(map, id);
       map.once('idle', () => result('0 Mapa de prueba', true, 'se dibuja'));
@@ -268,10 +278,9 @@ const Lab = {
   mapOnline(center, zoom, canvas = false) {
     const id = 'maponline';
     const [lon, lat] = center.split(',').map(Number);
-    if (this._online && this._onlineCanvas === canvas) { this._online.jumpTo({ center: [lon, lat], zoom }); return; }
-    if (this._online) this._online.remove();
+    if (this._online && this._online === activeMap && this._onlineCanvas === canvas) { this._online.jumpTo({ center: [lon, lat], zoom }); return; }
     const t0 = performance.now();
-    const map = new maplibregl.Map({ container: 'map-online', style: STYLE_URL, center: [lon, lat], zoom });
+    const map = newMap({ container: 'map-online', style: STYLE_URL, center: [lon, lat], zoom });
     this._online = map;
     this._onlineCanvas = canvas;
     log(id, 'Modo de nombres: ' + (canvas ? 'canvas (texto del navegador)' : 'MapLibre'));
@@ -373,6 +382,7 @@ const Lab = {
 
   async showOffline(name) {
     const id = 'offline';
+    log(id, 'Abriendo el mapa descargado…');
     try {
       const dir = await this.opfsDir();
       let file;
@@ -395,8 +405,7 @@ const Lab = {
         else delete style.sources[key];
       }
       style.layers = style.layers.filter((l) => !l.source || style.sources[l.source]);
-      if (this._offline) this._offline.remove();
-      const map = new maplibregl.Map({ container: 'map-offline', style, center: [100.77, 18.78], zoom: 11 });
+      const map = newMap({ container: 'map-offline', style, center: [100.77, 18.78], zoom: 11 });
       this._offline = map;
       this.watchMap(map, id);
       map.on('load', () => bilingualLabels(map, true));
