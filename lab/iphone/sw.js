@@ -10,7 +10,12 @@ self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(APP_CACHE).then((c) => c.addAll(APP_FILES)).then(() => self.skipWaiting()));
 });
 
-self.addEventListener('activate', (e) => { e.waitUntil(self.clients.claim()); });
+self.addEventListener('activate', (e) => {
+  // Drop app caches from older versions so new files (e.g. config.js) are used.
+  e.waitUntil(caches.keys()
+    .then((keys) => Promise.all(keys.filter((k) => k.startsWith('lab-app-') && k !== APP_CACHE).map((k) => caches.delete(k))))
+    .then(() => self.clients.claim()));
+});
 
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
