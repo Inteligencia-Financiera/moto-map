@@ -41,7 +41,7 @@ Objetivo: comprobar que **todo lo que va a usar la app funciona** antes de escri
 | Google: login + crear hoja + escribir + leer | ✅ | Con el permiso `drive.file`. La app encuentra su hoja en Drive |
 | Mapa bajo demanda desde el iPhone | ✅ | Worker → GitHub Actions |
 | Pantalla siempre encendida | ⏳ | Activado; falta confirmar a mano que no se apaga |
-| GPS | ⏳ | Permiso denegado guardado; hay que borrar los datos del sitio y volver a instalar |
+| GPS | ⚠️ | **En Safari (pestaña) funciona.** En la app instalada (pantalla de inicio) falla siempre con "User denied Geolocation" sin preguntar, incluso con una app nueva (`/gps-test/`) y tras borrar los datos. Hay otros desarrolladores que describen lo mismo desde iOS 26 ([Apple Developer Forums](https://developer.apple.com/forums/thread/804381)). Pendiente: comprobar "Safari Websites" en Location Services |
 | Jemer en modo canvas (visual) | ✅ | Phnom Penh: el jemer sale bien escrito y los nombres más grandes se leen bien → **decisión: nombres de lugares en modo canvas** |
 
 ## Pendiente (necesita tu iPhone y la puesta en marcha de `docs/SETUP.md`)

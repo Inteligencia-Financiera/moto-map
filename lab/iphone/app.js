@@ -254,8 +254,16 @@ const Lab = {
     }
   },
 
+  async gpsPermission() {
+    try {
+      const st = await navigator.permissions.query({ name: 'geolocation' });
+      log('gps', `Estado del permiso según el navegador: ${st.state}`);
+    } catch (e) { log('gps', 'No se pudo consultar el permiso: ' + e.message); }
+  },
+
   gps() {
     const id = 'gps';
+    this.gpsPermission();
     let last = null;
     let maxGap = 0;
     let fixes = 0;
