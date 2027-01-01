@@ -28,6 +28,12 @@ jobs:
           mkdir -p _site/lab
           cp -r lab/iphone/* _site/lab/
           cp -r site/* _site/
+          # Second copy with another name and identity, so iOS treats it as a new web app
+          # (used to check location permission in Home Screen mode).
+          mkdir -p _site/gps-test && cp -r lab/iphone/* _site/gps-test/
+          sed -i 's/"name": "Moto Map Lab"/"name": "Moto GPS Test"/; s/"short_name": "MM Lab"/"short_name": "GPS Test"/' _site/gps-test/manifest.webmanifest
+          sed -i 's/"start_url": ".\/"/"id": "moto-gps-test", "start_url": ".\/"/' _site/gps-test/manifest.webmanifest
+          sed -i 's/<title>Moto Map Lab<\/title>/<title>Moto GPS Test<\/title>/' _site/gps-test/index.html
           cat > _site/index.html <<'HTML'
           <!DOCTYPE html><meta charset="utf-8"><title>Moto Map</title>
           <meta http-equiv="refresh" content="0; url=lab/">
