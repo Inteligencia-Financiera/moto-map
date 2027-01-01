@@ -88,24 +88,17 @@ jobs:
         run: |
           mkdir -p data/sources
           PBF=data/sources/thailand.osm.pbf
-          # Try several mirrors of the same OSM extract; record which ones answer.
-          echo "## OSM data sources (reachability from GitHub Actions)" >> out/REPORT.md
-          echo "" >> out/REPORT.md
-          GOT=""
-          for URL in \
-            https://download.geofabrik.de/asia/thailand-latest.osm.pbf \
-            https://download.openstreetmap.fr/extracts/asia/thailand-latest.osm.pbf \
-            https://download.bbbike.org/osm/extract/planet_97.34,5.61_105.64,20.47.osm.pbf; do
-            RES=$(curl -s -o /dev/null -w '%{http_code} %{url_effective}' -IL --max-time 60 "$URL" || echo "timeout -")
-            CODE=${RES%% *}
-            echo "- \`$URL\` → $CODE (final: ${RES#* })" | tee -a out/REPORT.md
-            if [ -z "$GOT" ] && [ "$CODE" = "200" ] && [[ "$URL" != *bbbike* ]]; then
-              curl -sSL --retry 3 --max-time 900 -o "$PBF" "$URL" && GOT="$URL"
-            fi
-          done
-          echo "" >> out/REPORT.md
-          echo "Downloaded from: ${GOT:-NONE}" | tee -a out/REPORT.md
-          echo "" >> out/REPORT.md
+          # Geofabrik redirects (301 → 307) to a dated file; follow with a plain GET.
+          URL=https://download.geofabrik.de/asia/thailand-latest.osm.pbf
+          T0=$(date +%s)
+          curl -sSL --retry 3 --max-time 1200 -o "$PBF" -w 'final URL: %{url_effective}\n' "$URL" | tee dl.txt
+          {
+            echo "## OSM data download"
+            echo ""
+            echo "- Source: \`$URL\` ($(cat dl.txt))"
+            echo "- Size: $(du -h $PBF | cut -f1), downloaded in $(( $(date +%s) - T0 )) s"
+            echo ""
+          } >> out/REPORT.md
           test -s "$PBF"
           START=$(date +%s)
           java -Xmx12g -jar planetiler.jar --download --osm-path="$PBF" --output=thailand.pmtiles --force 2>&1 | tail -25
