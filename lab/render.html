@@ -26,10 +26,47 @@ const map = new maplibregl.Map({
   center, zoom, attributionControl: false, fadeDuration: 0,
 });
 window.mapReady = false;
+// labels=canvas: draw place names with the browser's own text engine (Canvas 2D),
+// which shapes complex scripts (Khmer, Thai, Myanmar...) correctly, and hand
+// them to MapLibre as images. Default: MapLibre's own text (no shaping).
+const canvasLabels = params.get('labels') === 'canvas';
+const SEP = '\u241F';
+
+function drawLabel(id) {
+  const [, enName, localName, size] = id.split(SEP);
+  const lines = enName === localName ? [localName] : [enName, localName];
+  const ratio = 2;
+  const px = Number(size) * ratio;
+  const font = `600 ${px}px "Noto Sans", "Noto Sans Thai", "Noto Sans Khmer", -apple-system, sans-serif`;
+  const c = document.createElement('canvas');
+  const ctx = c.getContext('2d');
+  ctx.font = font;
+  const w = Math.ceil(Math.max(...lines.map((l) => ctx.measureText(l).width))) + 8 * ratio;
+  const lh = Math.ceil(px * 1.35);
+  c.width = w; c.height = lh * lines.length + 4 * ratio;
+  ctx.font = font; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  ctx.lineJoin = 'round'; ctx.lineWidth = 3 * ratio; ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.fillStyle = '#333';
+  lines.forEach((l, i) => { ctx.strokeText(l, w / 2, 2 * ratio + i * lh); ctx.fillText(l, w / 2, 2 * ratio + i * lh); });
+  return { img: ctx.getImageData(0, 0, c.width, c.height), ratio };
+}
+
+map.on('styleimagemissing', (e) => {
+  if (!e.id.startsWith('lbl' + SEP)) return;
+  const { img, ratio } = drawLabel(e.id);
+  if (!map.hasImage(e.id)) map.addImage(e.id, img, { pixelRatio: ratio });
+});
+
 map.on('load', () => {
   for (const layer of map.getStyle().layers) {
     if (layer.type === 'symbol' && layer['source-layer'] === 'place') {
-      map.setLayoutProperty(layer.id, 'text-field', bilingual);
+      if (canvasLabels) {
+        const size = ['case', ['in', ['get', 'class'], ['literal', ['city', 'country', 'state']]], '15',
+          ['==', ['get', 'class'], 'town'], '13', '11'];
+        map.setLayoutProperty(layer.id, 'text-field', '');
+        map.setLayoutProperty(layer.id, 'icon-image', ['concat', 'lbl', SEP, en, SEP, local, SEP, size]);
+      } else {
+        map.setLayoutProperty(layer.id, 'text-field', bilingual);
+      }
     }
   }
   map.once('idle', () => { window.mapReady = true; });

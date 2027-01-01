@@ -96,6 +96,8 @@ def routing():
         r = requests.get("https://valhalla1.openstreetmap.de/route", params={"json": json.dumps(body)},
                          headers={**UA, "Origin": ORIGIN}, timeout=60)
         d = r.json()
+        if "trip" not in d:
+            raise RuntimeError(f"HTTP {r.status_code}, CORS `{cors(r)}`, answer: {str(d)[:300]}")
         summ = d["trip"]["summary"]
         streets = Counter(n for m in d["trip"]["legs"][0]["maneuvers"] for n in m.get("street_names", []))
         print(f"- **FOSSGIS Valhalla (valhalla1.openstreetmap.de, motorcycle)**: HTTP {r.status_code}, "

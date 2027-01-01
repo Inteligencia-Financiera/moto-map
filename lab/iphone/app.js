@@ -1,0 +1,356 @@
+// Moto Map Lab: feasibility tests that only a real iPhone can answer.
+/* global maplibregl, pmtiles, google */
+'use strict';
+
+const CFG = window.LAB_CONFIG || {};
+const MAPS_CACHE = 'lab-maps-v1';
+const STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
+const results = {};
+
+function log(id, msg, cls) {
+  const el = document.getElementById('out-' + id);
+  const line = document.createElement('div');
+  if (cls) line.className = cls;
+  line.textContent = msg;
+  el.appendChild(line);
+}
+
+function result(test, ok, detail) {
+  results[test] = (ok === true ? 'OK' : ok === false ? 'FALLA' : 'AVISO') + ' — ' + detail;
+  document.getElementById('out-summary').textContent =
+    Object.entries(results).map(([k, v]) => `${k}: ${v}`).join('\n');
+}
+
+const mb = (b) => (b / 1048576).toFixed(0) + ' MB';
+
+// Labels "English / local name"; one line when both are the same.
+const EN = ['coalesce', ['get', 'name_en'], ['get', 'name:latin'], ['get', 'name']];
+const LOCAL = ['get', 'name'];
+const BILINGUAL = ['case', ['==', EN, LOCAL], LOCAL, ['format', EN, {}, '\n', {}, LOCAL, {}]];
+
+// Canvas mode: the browser draws each name (correct shaping for Khmer, Thai...)
+// and MapLibre places it as an image.
+const SEP = '\u241F';
+function drawLabel(id) {
+  const [, enName, localName, size] = id.split(SEP);
+  const lines = enName === localName ? [localName] : [enName, localName];
+  const ratio = window.devicePixelRatio || 2;
+  const px = Number(size) * ratio;
+  const font = `600 ${px}px -apple-system, "Noto Sans", sans-serif`;
+  const c = document.createElement('canvas');
+  const ctx = c.getContext('2d');
+  ctx.font = font;
+  const w = Math.ceil(Math.max(...lines.map((l) => ctx.measureText(l).width))) + 8 * ratio;
+  const lh = Math.ceil(px * 1.35);
+  c.width = w; c.height = lh * lines.length + 4 * ratio;
+  ctx.font = font; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  ctx.lineJoin = 'round'; ctx.lineWidth = 3 * ratio; ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.fillStyle = '#333';
+  lines.forEach((l, i) => { ctx.strokeText(l, w / 2, 2 * ratio + i * lh); ctx.fillText(l, w / 2, 2 * ratio + i * lh); });
+  return { img: ctx.getImageData(0, 0, c.width, c.height), ratio };
+}
+
+function bilingualLabels(map, canvas) {
+  if (canvas) {
+    map.on('styleimagemissing', (e) => {
+      if (!e.id.startsWith('lbl' + SEP) || map.hasImage(e.id)) return;
+      const { img, ratio } = drawLabel(e.id);
+      map.addImage(e.id, img, { pixelRatio: ratio });
+    });
+  }
+  const size = ['case', ['in', ['get', 'class'], ['literal', ['city', 'country', 'state']]], '15',
+    ['==', ['get', 'class'], 'town'], '13', '11'];
+  for (const layer of map.getStyle().layers) {
+    if (layer.type === 'symbol' && layer['source-layer'] === 'place') {
+      if (canvas) {
+        map.setLayoutProperty(layer.id, 'text-field', '');
+        map.setLayoutProperty(layer.id, 'icon-image', ['concat', 'lbl', SEP, EN, SEP, LOCAL, SEP, size]);
+      } else {
+        map.setLayoutProperty(layer.id, 'text-field', BILINGUAL);
+      }
+    }
+  }
+}
+
+const protocol = new pmtiles.Protocol();
+maplibregl.addProtocol('pmtiles', protocol.tile);
+
+const Lab = {
+  async install() {
+    const standalone = window.navigator.standalone === true ||
+      window.matchMedia('(display-mode: standalone)').matches;
+    log('install', 'Modo app (pantalla de inicio): ' + (standalone ? 'sí' : 'no'), standalone ? 'ok' : 'warn');
+    log('install', 'Service worker activo: ' + (navigator.serviceWorker && navigator.serviceWorker.controller ? 'sí' : 'no (recarga una vez)'));
+    log('install', 'Navegador: ' + navigator.userAgent);
+    result('1 Instalación', standalone, standalone ? 'abierta como app' : 'abierta en Safari, no como app');
+  },
+
+  async storage(sizeMb) {
+    const id = 'storage';
+    try {
+      const est = await navigator.storage.estimate();
+      log(id, `Espacio permitido: ${mb(est.quota)} · usado: ${mb(est.usage)}`);
+      const persisted = navigator.storage.persist ? await navigator.storage.persist() : false;
+      log(id, 'Almacenamiento persistente concedido: ' + (persisted ? 'sí' : 'no'), persisted ? 'ok' : 'warn');
+      log(id, 'OPFS createWritable disponible: ' +
+        (typeof FileSystemFileHandle !== 'undefined' && 'createWritable' in FileSystemFileHandle.prototype ? 'sí' : 'no'));
+
+      const total = sizeMb * 1048576;
+      const chunk = new Uint8Array(1048576).fill(7);
+      let written = 0;
+      const t0 = performance.now();
+      const stream = new ReadableStream({
+        pull(ctrl) {
+          if (written >= total) { ctrl.close(); return; }
+          ctrl.enqueue(chunk); written += chunk.length;
+        },
+      });
+      const cache = await caches.open('lab-storage-test');
+      await cache.put('/storage-test.bin', new Response(stream));
+      const back = await cache.match('/storage-test.bin');
+      const blob = await back.blob();
+      const secs = ((performance.now() - t0) / 1000).toFixed(1);
+      const ok = blob.size === total;
+      log(id, `Escrito y leído ${mb(blob.size)} en ${secs} s`, ok ? 'ok' : 'bad');
+      const after = await navigator.storage.estimate();
+      log(id, `Usado ahora: ${mb(after.usage)}`);
+      await caches.delete('lab-storage-test');
+      log(id, 'Archivo de prueba borrado.');
+      result(`2 Almacenamiento ${sizeMb} MB`, ok, `cuota ${mb(est.quota)}, persistente ${persisted ? 'sí' : 'no'}`);
+    } catch (e) {
+      log(id, 'Error: ' + e.message, 'bad');
+      result(`2 Almacenamiento ${sizeMb} MB`, false, e.message);
+    }
+  },
+
+  async wakeLock() {
+    const id = 'wakelock';
+    if (!('wakeLock' in navigator)) {
+      log(id, 'Wake Lock no disponible en este iOS.', 'bad');
+      result('3 Pantalla encendida', false, 'API no disponible');
+      return;
+    }
+    try {
+      const lock = await navigator.wakeLock.request('screen');
+      log(id, 'Activado ' + new Date().toLocaleTimeString() + '. No toques el móvil durante 2 minutos.', 'ok');
+      lock.addEventListener('release', () => log(id, 'Liberado ' + new Date().toLocaleTimeString(), 'warn'));
+      document.addEventListener('visibilitychange', async () => {
+        if (document.visibilityState === 'visible' && lock.released) {
+          await navigator.wakeLock.request('screen');
+          log(id, 'Reactivado al volver a la app.');
+        }
+      });
+      result('3 Pantalla encendida', null, 'activado: confirma a mano que no se apagó en 2 min');
+    } catch (e) {
+      log(id, 'Error: ' + e.message, 'bad');
+      result('3 Pantalla encendida', false, e.message);
+    }
+  },
+
+  gps() {
+    const id = 'gps';
+    let last = null;
+    let maxGap = 0;
+    let fixes = 0;
+    navigator.geolocation.watchPosition((pos) => {
+      const now = Date.now();
+      if (last) maxGap = Math.max(maxGap, (now - last) / 1000);
+      last = now; fixes++;
+      const c = pos.coords;
+      document.getElementById('out-gps').textContent =
+        `Posiciones recibidas: ${fixes}\nÚltima: ${c.latitude.toFixed(5)}, ${c.longitude.toFixed(5)} ` +
+        `(precisión ${Math.round(c.accuracy)} m, velocidad ${c.speed == null ? '-' : (c.speed * 3.6).toFixed(0) + ' km/h'})\n` +
+        `Mayor hueco entre posiciones: ${maxGap.toFixed(0)} s`;
+      result('4 GPS', true, `precisión ${Math.round(c.accuracy)} m, mayor hueco ${maxGap.toFixed(0)} s`);
+    }, (err) => {
+      log(id, 'Error: ' + err.message, 'bad');
+      result('4 GPS', false, err.message);
+    }, { enableHighAccuracy: true, maximumAge: 0 });
+  },
+
+  mapOnline(center, zoom, canvas = false) {
+    const id = 'maponline';
+    const [lon, lat] = center.split(',').map(Number);
+    if (this._online && this._onlineCanvas === canvas) { this._online.jumpTo({ center: [lon, lat], zoom }); return; }
+    if (this._online) this._online.remove();
+    const t0 = performance.now();
+    const map = new maplibregl.Map({ container: 'map-online', style: STYLE_URL, center: [lon, lat], zoom });
+    this._online = map;
+    this._onlineCanvas = canvas;
+    log(id, 'Modo de nombres: ' + (canvas ? 'canvas (texto del navegador)' : 'MapLibre'));
+    map.on('load', () => bilingualLabels(map, canvas));
+    map.once('idle', () => {
+      const s = ((performance.now() - t0) / 1000).toFixed(1);
+      log(id, `Mapa cargado en ${s} s. Revisa que los nombres se lean bien.`, 'ok');
+      result('5 Mapa online', null, `cargado en ${s} s: confirma a mano tailandés/jemer/español`);
+    });
+    map.on('error', (e) => log(id, 'Error: ' + (e.error && e.error.message), 'bad'));
+  },
+
+  mapUrl(name) {
+    if (!CFG.WORKER_URL) return null;
+    return `${CFG.WORKER_URL.replace(/\/$/, '')}/map/${CFG.RELEASE_TAG}/${name}`;
+  },
+
+  async downloadMap(name) {
+    const id = 'offline';
+    const url = this.mapUrl(name);
+    if (!url) { log(id, 'Falta configurar el Cloudflare Worker (WORKER_URL).', 'warn'); return; }
+    try {
+      const head = await fetch(url, { method: 'HEAD' });
+      const size = Number(head.headers.get('Content-Length') || 0);
+      if (!confirm(`Descargar ${name}? Aprox. ${mb(size)}.`)) return;
+      const t0 = performance.now();
+      const resp = await fetch(url);
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      const [counting, storing] = resp.body.tee();
+      const reader = counting.getReader();
+      let got = 0;
+      const progress = (async () => {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          got += value.length;
+          document.getElementById('out-offline').lastChild.textContent =
+            `Descargando… ${mb(got)} / ${mb(size)}`;
+        }
+      })();
+      log(id, 'Descargando…');
+      const cache = await caches.open(MAPS_CACHE);
+      await Promise.all([progress, cache.put(name, new Response(storing, {
+        headers: { 'Content-Type': 'application/octet-stream', 'Content-Length': String(size) } }))]);
+      const s = ((performance.now() - t0) / 1000).toFixed(0);
+      log(id, `Descargado ${mb(got)} en ${s} s y guardado en el teléfono.`, 'ok');
+      result('6 Descarga desde Releases', true, `${mb(got)} en ${s} s`);
+    } catch (e) {
+      log(id, 'Error: ' + e.message, 'bad');
+      result('6 Descarga desde Releases', false, e.message);
+    }
+  },
+
+  async showOffline(name) {
+    const id = 'offline';
+    try {
+      const cache = await caches.open(MAPS_CACHE);
+      const resp = await cache.match(name);
+      if (!resp) { log(id, 'Todavía no está descargado.', 'warn'); return; }
+      const file = new File([await resp.blob()], name);
+      const archive = new pmtiles.PMTiles(new pmtiles.FileSource(file));
+      protocol.add(archive);
+      const style = await (await fetch(STYLE_URL)).json();
+      for (const [key, src] of Object.entries(style.sources)) {
+        if (src.type === 'vector') style.sources[key] = { type: 'vector', url: 'pmtiles://' + name };
+        else delete style.sources[key];
+      }
+      style.layers = style.layers.filter((l) => !l.source || style.sources[l.source]);
+      const map = new maplibregl.Map({ container: 'map-offline', style, center: [100.77, 18.78], zoom: 11 });
+      map.on('load', () => bilingualLabels(map));
+      map.once('idle', () => {
+        log(id, `Mostrando mapa desde el teléfono (${navigator.onLine ? 'con' : 'SIN'} conexión).`, 'ok');
+        result('6 Mapa sin conexión', true, navigator.onLine ? 'funciona (repite en modo avión)' : 'funciona en modo avión');
+      });
+      map.on('error', (e) => log(id, 'Error: ' + (e.error && e.error.message), 'bad'));
+    } catch (e) {
+      log(id, 'Error: ' + e.message, 'bad');
+      result('6 Mapa sin conexión', false, e.message);
+    }
+  },
+
+  async deleteMap(name) {
+    await (await caches.open(MAPS_CACHE)).delete(name);
+    const est = await navigator.storage.estimate();
+    log('offline', `Borrado. Usado ahora: ${mb(est.usage)}`);
+  },
+
+  async routing() {
+    const id = 'routing';
+    const a = [100.7735, 18.7833];
+    const b = [100.916, 19.179];
+    const body = { locations: [{ lon: a[0], lat: a[1] }, { lon: b[0], lat: b[1] }], costing: 'motorcycle' };
+    const tests = {
+      'Valhalla (FOSSGIS)': 'https://valhalla1.openstreetmap.de/route?json=' + encodeURIComponent(JSON.stringify(body)),
+      'OSRM (FOSSGIS)': `https://routing.openstreetmap.de/routed-car/route/v1/driving/${a};${b}?overview=false`,
+    };
+    for (const [name, url] of Object.entries(tests)) {
+      try {
+        const t0 = performance.now();
+        const d = await (await fetch(url)).json();
+        const km = d.trip ? d.trip.summary.length : d.routes[0].distance / 1000;
+        const s = ((performance.now() - t0) / 1000).toFixed(1);
+        log(id, `${name}: ${km.toFixed(1)} km en ${s} s`, 'ok');
+        result('7 Rutas ' + name, true, `${km.toFixed(1)} km`);
+      } catch (e) {
+        log(id, `${name}: error ${e.message}`, 'bad');
+        result('7 Rutas ' + name, false, e.message);
+      }
+    }
+  },
+
+  google() {
+    const id = 'google';
+    if (!CFG.GOOGLE_CLIENT_ID) { log(id, 'Falta configurar GOOGLE_CLIENT_ID.', 'warn'); return; }
+    const run = () => {
+      const client = google.accounts.oauth2.initTokenClient({
+        client_id: CFG.GOOGLE_CLIENT_ID,
+        scope: 'https://www.googleapis.com/auth/drive.file',
+        callback: async (tok) => {
+          if (tok.error) { log(id, 'Login cancelado o fallido: ' + tok.error, 'bad'); result('8 Google', false, tok.error); return; }
+          log(id, 'Conectado con Google (token válido ' + tok.expires_in + ' s).', 'ok');
+          const auth = { Authorization: 'Bearer ' + tok.access_token, 'Content-Type': 'application/json' };
+          try {
+            const sheet = await (await fetch('https://sheets.googleapis.com/v4/spreadsheets', {
+              method: 'POST', headers: auth,
+              body: JSON.stringify({ properties: { title: 'Moto Map Lab test' } }) })).json();
+            if (!sheet.spreadsheetId) throw new Error(JSON.stringify(sheet.error || sheet));
+            log(id, 'Hoja creada en tu Drive: ' + sheet.spreadsheetUrl, 'ok');
+            const range = encodeURIComponent('A1:C1');
+            await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheet.spreadsheetId}/values/${range}:append?valueInputOption=RAW`, {
+              method: 'POST', headers: auth, body: JSON.stringify({ values: [['Nan', 'visited', new Date().toISOString()]] }) });
+            const read = await (await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheet.spreadsheetId}/values/${range}`,
+              { headers: auth })).json();
+            log(id, 'Leído de la hoja: ' + JSON.stringify(read.values), 'ok');
+            const found = await (await fetch("https://www.googleapis.com/drive/v3/files?q=" +
+              encodeURIComponent("name='Moto Map Lab test' and trashed=false"), { headers: auth })).json();
+            log(id, `La app encuentra ${found.files ? found.files.length : 0} hoja(s) suya(s) en Drive.`);
+            result('8 Google', true, 'login, crear hoja, escribir y leer: OK');
+          } catch (e) {
+            log(id, 'Error: ' + e.message, 'bad');
+            result('8 Google', false, e.message);
+          }
+        },
+      });
+      client.requestAccessToken();
+    };
+    if (window.google && google.accounts) { run(); return; }
+    const s = document.createElement('script');
+    s.src = 'https://accounts.google.com/gsi/client';
+    s.onload = run;
+    s.onerror = () => log(id, 'No se pudo cargar el script de Google.', 'bad');
+    document.head.appendChild(s);
+  },
+
+  async dispatch() {
+    const id = 'dispatch';
+    if (!CFG.WORKER_URL) { log(id, 'Falta configurar el Cloudflare Worker (WORKER_URL).', 'warn'); return; }
+    try {
+      const r = await fetch(CFG.WORKER_URL.replace(/\/$/, '') + '/lab/dispatch', { method: 'POST' });
+      const t = await r.text();
+      log(id, `Respuesta: ${r.status} ${t}`, r.ok ? 'ok' : 'bad');
+      result('9 Bajo demanda', r.ok, r.ok ? 'GitHub Actions recibió la petición' : t);
+    } catch (e) {
+      log(id, 'Error: ' + e.message, 'bad');
+      result('9 Bajo demanda', false, e.message);
+    }
+  },
+
+  async copyResults() {
+    const text = 'Moto Map Lab — ' + new Date().toISOString() + '\n' + navigator.userAgent + '\n\n' +
+      document.getElementById('out-summary').textContent + '\n\n' +
+      [...document.querySelectorAll('pre[id^="out-"]')].filter((p) => p.id !== 'out-summary')
+        .map((p) => p.id.replace('out-', '') + ':\n' + p.innerText).join('\n\n');
+    try { await navigator.clipboard.writeText(text); alert('Resultados copiados. Pégalos en el chat.'); }
+    catch { prompt('Copia este texto:', text); }
+  },
+};
+
+window.Lab = Lab;
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');

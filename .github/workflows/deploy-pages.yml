@@ -1,0 +1,40 @@
+name: "Deploy · GitHub Pages"
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["lab/iphone/**", ".github/workflows/deploy-pages.yml"]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build site
+        run: |
+          mkdir -p _site/lab
+          cp -r lab/iphone/* _site/lab/
+          cat > _site/index.html <<'HTML'
+          <!DOCTYPE html><meta charset="utf-8"><title>Moto Map</title>
+          <meta http-equiv="refresh" content="0; url=lab/">
+          <p>Moto Map is under construction. <a href="lab/">Open the lab</a>.</p>
+          HTML
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

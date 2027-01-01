@@ -1,0 +1,17 @@
+name: "Lab · On-demand build trigger"
+
+# Started by the Cloudflare Worker (POST /lab/dispatch) to prove that the app
+# can ask GitHub Actions to build a map on demand.
+
+on:
+  workflow_dispatch:
+    inputs:
+      requested_at:
+        description: "When the request was made"
+        required: false
+
+jobs:
+  hello:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "On-demand request received (requested at ${{ inputs.requested_at }})" | tee -a "$GITHUB_STEP_SUMMARY"

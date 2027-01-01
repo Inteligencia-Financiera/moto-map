@@ -15,6 +15,9 @@ SHOTS = {
     "phnom-penh-z9": "104.92,11.56&z=9",
     "siem-reap-z11": "103.86,13.36&z=11",
     "cusco-z9": "-71.97,-13.53&z=9",
+    "canvas-siem-reap-z11": "103.86,13.36&z=11&labels=canvas",
+    "canvas-phnom-penh-z9": "104.92,11.56&z=9&labels=canvas",
+    "canvas-nan-z11": "100.77,18.78&z=11&labels=canvas",
 }
 
 
@@ -24,7 +27,7 @@ def main():
     with sync_playwright() as p:
         browser = p.chromium.launch(args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader",
                                           "--ignore-gpu-blocklist"])
-        page = browser.new_page(viewport={"width": 900, "height": 900}, device_scale_factor=1)
+        page = browser.new_page(viewport={"width": 900, "height": 900}, device_scale_factor=2)
         page.on("console", lambda m: print(f"  console[{m.type}]: {m.text}"))
         for name, q in SHOTS.items():
             page.goto(f"{base}?c={q}")
