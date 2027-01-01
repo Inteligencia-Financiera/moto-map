@@ -78,8 +78,9 @@ jobs:
             https://download.geofabrik.de/asia/thailand-latest.osm.pbf \
             https://download.openstreetmap.fr/extracts/asia/thailand-latest.osm.pbf \
             https://download.bbbike.org/osm/extract/planet_97.34,5.61_105.64,20.47.osm.pbf; do
-            CODE=$(curl -s -o /dev/null -w '%{http_code}' -I --max-time 30 "$URL" || echo "timeout")
-            echo "- \`$URL\` → $CODE" | tee -a out/REPORT.md
+            RES=$(curl -s -o /dev/null -w '%{http_code} %{url_effective}' -IL --max-time 60 "$URL" || echo "timeout -")
+            CODE=${RES%% *}
+            echo "- \`$URL\` → $CODE (final: ${RES#* })" | tee -a out/REPORT.md
             if [ -z "$GOT" ] && [ "$CODE" = "200" ] && [[ "$URL" != *bbbike* ]]; then
               curl -sSL --retry 3 --max-time 900 -o "$PBF" "$URL" && GOT="$URL"
             fi
