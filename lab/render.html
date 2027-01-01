@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Moto Map lab — label rendering</title>
+<link href="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css" rel="stylesheet">
+<script src="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js"></script>
+<style>html,body,#map{margin:0;height:100%;width:100%}</style>
+</head>
+<body>
+<div id="map"></div>
+<script>
+// Renders OpenFreeMap with labels "English name / local name" to check
+// that Thai, Khmer and Spanish names render correctly and villages appear.
+const params = new URLSearchParams(location.search);
+const center = (params.get('c') || '100.77,18.78').split(',').map(Number);
+const zoom = Number(params.get('z') || 9);
+
+const en = ['coalesce', ['get', 'name_en'], ['get', 'name:latin'], ['get', 'name']];
+const local = ['get', 'name'];
+const bilingual = ['case', ['==', en, local], local,
+  ['format', en, {}, '\n', {}, local, {}]];
+
+const map = new maplibregl.Map({
+  container: 'map', style: 'https://tiles.openfreemap.org/styles/liberty',
+  center, zoom, attributionControl: false, fadeDuration: 0,
+});
+window.mapReady = false;
+map.on('load', () => {
+  for (const layer of map.getStyle().layers) {
+    if (layer.type === 'symbol' && layer['source-layer'] === 'place') {
+      map.setLayoutProperty(layer.id, 'text-field', bilingual);
+    }
+  }
+  map.once('idle', () => { window.mapReady = true; });
+});
+map.on('error', (e) => { console.error('map error', e && e.error && e.error.message); });
+</script>
+</body>
+</html>
