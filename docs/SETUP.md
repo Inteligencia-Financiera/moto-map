@@ -66,7 +66,7 @@ Sirve para que el Worker de Cloudflare pueda pedir a GitHub que fabrique un mapa
    - App name: `Moto Map`. User support email: tu Gmail.
    - Audience: **External**.
    - Contact information: tu Gmail → acepta → **Create**.
-4. **Audience → Test users → Add users**: tu Gmail. Los de tus amigos, más adelante.
+4. **Audience → Publish app → Confirm**: el estado pasa a **In production** y cualquier cuenta de Google puede entrar, sin apuntar a nadie. No subas logo, porque obligaría a que Google verifique la marca.
 5. **Data Access → Add or remove scopes**:
    - busca `drive.file`;
    - marca `.../auth/drive.file`;

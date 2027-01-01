@@ -99,7 +99,7 @@ Cloudflare Worker (gratis, no almacena nada)
   3. Publicar en modo **Production**, con página de política de privacidad y verificación del dominio.
   4. Esperar la revisión de la marca (unos días).
 
-  Mientras siga en modo *Testing*, solo entran las cuentas apuntadas a mano (máximo 100) y hay que volver a dar permiso cada 7 días aproximadamente. Como la app es para amigos, se puede **empezar en Testing** (apuntando sus Gmail) y pasar a Production cuando las renovaciones molesten.
+  Mientras siga en modo *Testing*, solo entran las cuentas apuntadas a mano (máximo 100) y hay que volver a dar permiso cada 7 días aproximadamente. **Decisión:** publicar directamente en **Production**, así nadie tiene que apuntar los Gmail de los amigos. Con solo el permiso `drive.file`, que Google considera no sensible, no hace falta revisión de Google. No hay que subir logo, porque eso obliga a verificar la marca.
 
 ### 4.3 Mapas sin conexión
 
