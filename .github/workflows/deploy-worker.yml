@@ -52,7 +52,29 @@ jobs:
         run: |
           URL=$(echo "$OUTPUT" | grep -oE 'https://[a-zA-Z0-9.-]+\.workers\.dev' | head -1)
           echo "Worker URL: $URL" | tee -a "$GITHUB_STEP_SUMMARY"
-          mkdir info && cd info
+          # Smoke test: serve Releases files through the Worker, as the app will.
+          sleep 10
+          {
+            echo "# Worker smoke test — $(date -u)"
+            echo ""
+            echo "URL: $URL"
+            echo ""
+            echo '```'
+            echo "--- HEAD nan.pmtiles"
+            curl -sSI "$URL/map/lab-test-maps/nan.pmtiles" | grep -iE '^(HTTP|content-length|access-control-allow-origin|accept-ranges)'
+            echo "--- Range 0-6 (PMTiles magic)"
+            curl -sS -H 'Range: bytes=0-6' -D - -o range.bin "$URL/map/lab-test-maps/nan.pmtiles" | grep -iE '^(HTTP|content-range)'
+            head -c 7 range.bin; echo
+            for f in nan.pmtiles thailand.pmtiles; do
+              echo "--- full download $f"
+              curl -sS -o "$f" -w 'HTTP %{http_code}, %{size_download} bytes, %{time_total} s, %{speed_download} B/s\n' "$URL/map/lab-test-maps/$f"
+            done
+            echo "--- dispatch endpoint (expects 501 until GH_DISPATCH_TOKEN is set)"
+            curl -sS -X POST -w ' (HTTP %{http_code})\n' "$URL/lab/dispatch"
+            echo '```'
+          } > smoke.md 2>&1 || true
+          cat smoke.md | tee -a "$GITHUB_STEP_SUMMARY"
+          mkdir info && cp smoke.md info/ && cd info
           echo "$URL" > worker-url.txt
           git init -q -b deploy-info
           git config user.name "github-actions[bot]"
