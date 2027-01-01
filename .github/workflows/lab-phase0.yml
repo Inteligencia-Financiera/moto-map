@@ -50,6 +50,24 @@ jobs:
           echo "" >> out/REPORT.md
           nproc; free -g; df -h .
 
+      - name: Diagnose OSM data downloads
+        continue-on-error: true
+        run: |
+          {
+            echo "## Download diagnostics"
+            echo ""
+            echo '```'
+            curl -sSI --max-time 30 https://download.geofabrik.de/asia/thailand-latest.osm.pbf 2>&1 | head -15
+            LOC=$(curl -sSI --max-time 30 https://download.geofabrik.de/asia/thailand-latest.osm.pbf | grep -i '^location:' | tr -d '\r' | cut -d' ' -f2)
+            echo "--- following: $LOC"
+            [ -n "$LOC" ] && curl -sSI --max-time 60 "$LOC" 2>&1 | head -15
+            echo "--- protomaps builds"
+            curl -sS --max-time 30 https://build-metadata.protomaps.dev/builds.json 2>&1 | head -c 600
+            echo
+            echo '```'
+            echo ""
+          } | tee -a out/REPORT.md
+
       - name: Check online services (OpenFreeMap, routing)
         continue-on-error: true
         run: python lab/check_services.py | tee -a out/REPORT.md
