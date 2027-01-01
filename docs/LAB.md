@@ -22,6 +22,7 @@ Objetivo: comprobar que **todo lo que va a usar la app funciona** antes de escri
 | Fábrica de mapas (planetiler) | ✅ | Tailandia completa en **1 min 32 s** en GitHub Actions (más unos 4 min de descarga) |
 | Tamaño de los mapas | ✅ | **Tailandia: 379 MB.** Provincia de Nan: **9 MB**. Datos OSM en bruto: 318 MB |
 | Publicar en GitHub Releases | ✅ | `thailand.pmtiles` y `nan.pmtiles` subidos a la release `lab-test-maps` |
+| **Cloudflare Worker (puerta)** | ✅ | `https://moto-map.motomap.workers.dev`. Sirve los archivos de Releases con CORS y lecturas parciales (Range). **Tailandia entera (396 MB) en 12 s**; Nan en 0,3 s |
 
 ## Pendiente (necesita tu iPhone y la puesta en marcha de `docs/SETUP.md`)
 
@@ -32,7 +33,7 @@ Objetivo: comprobar que **todo lo que va a usar la app funciona** antes de escri
 | Pantalla siempre encendida | GitHub Pages |
 | GPS y qué pasa al bloquear la pantalla | GitHub Pages |
 | Mapa online en Safari real (tailandés, jemer) | GitHub Pages |
-| Descarga del mapa de Nan desde Releases + modo avión | GitHub Pages + Cloudflare Worker |
+| Descarga del mapa de Nan desde Releases + modo avión | GitHub Pages |
 | Rutas desde el iPhone | GitHub Pages |
 | Google: login, crear hoja, escribir y leer | GitHub Pages + Google Cloud |
 | Mapa bajo demanda (GitHub Actions desde la app) | Cloudflare Worker + token de GitHub |
