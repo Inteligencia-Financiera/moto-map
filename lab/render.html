@@ -63,6 +63,7 @@ map.on('load', () => {
         const size = ['case', ['in', ['get', 'class'], ['literal', ['city', 'country', 'state']]], '15',
           ['==', ['get', 'class'], 'town'], '13', '11'];
         map.setLayoutProperty(layer.id, 'text-field', '');
+        map.setLayoutProperty(layer.id, 'icon-size', 1);
         map.setLayoutProperty(layer.id, 'icon-image', ['concat', 'lbl', SEP, en, SEP, local, SEP, size]);
       } else {
         map.setLayoutProperty(layer.id, 'text-field', bilingual);

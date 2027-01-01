@@ -63,6 +63,7 @@ function bilingualLabels(map, canvas) {
     if (layer.type === 'symbol' && layer['source-layer'] === 'place') {
       if (canvas) {
         map.setLayoutProperty(layer.id, 'text-field', '');
+        map.setLayoutProperty(layer.id, 'icon-size', 1);
         map.setLayoutProperty(layer.id, 'icon-image', ['concat', 'lbl', SEP, EN, SEP, LOCAL, SEP, size]);
       } else {
         map.setLayoutProperty(layer.id, 'text-field', BILINGUAL);
@@ -266,14 +267,16 @@ const Lab = {
     const a = [100.7735, 18.7833];
     const b = [100.916, 19.179];
     const body = { locations: [{ lon: a[0], lat: a[1] }, { lon: b[0], lat: b[1] }], costing: 'motorcycle' };
+    // text/plain avoids a CORS preflight; Valhalla reads the JSON body anyway.
     const tests = {
-      'Valhalla (FOSSGIS)': 'https://valhalla1.openstreetmap.de/route?json=' + encodeURIComponent(JSON.stringify(body)),
-      'OSRM (FOSSGIS)': `https://routing.openstreetmap.de/routed-car/route/v1/driving/${a};${b}?overview=false`,
+      'Valhalla (FOSSGIS)': ['https://valhalla1.openstreetmap.de/route',
+        { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) }],
+      'OSRM (FOSSGIS)': [`https://routing.openstreetmap.de/routed-car/route/v1/driving/${a};${b}?overview=false`, {}],
     };
-    for (const [name, url] of Object.entries(tests)) {
+    for (const [name, [url, opts]] of Object.entries(tests)) {
       try {
         const t0 = performance.now();
-        const d = await (await fetch(url)).json();
+        const d = await (await fetch(url, opts)).json();
         const km = d.trip ? d.trip.summary.length : d.routes[0].distance / 1000;
         const s = ((performance.now() - t0) / 1000).toFixed(1);
         log(id, `${name}: ${km.toFixed(1)} km en ${s} s`, 'ok');

@@ -68,10 +68,29 @@ jobs:
 
       - name: Build Thailand offline map with planetiler
         run: |
+          mkdir -p data/sources
+          PBF=data/sources/thailand.osm.pbf
+          # Try several mirrors of the same OSM extract; record which ones answer.
+          echo "## OSM data sources (reachability from GitHub Actions)" >> out/REPORT.md
+          echo "" >> out/REPORT.md
+          GOT=""
+          for URL in \
+            https://download.geofabrik.de/asia/thailand-latest.osm.pbf \
+            https://download.openstreetmap.fr/extracts/asia/thailand-latest.osm.pbf \
+            https://download.bbbike.org/osm/extract/planet_97.34,5.61_105.64,20.47.osm.pbf; do
+            CODE=$(curl -s -o /dev/null -w '%{http_code}' -I --max-time 30 "$URL" || echo "timeout")
+            echo "- \`$URL\` → $CODE" | tee -a out/REPORT.md
+            if [ -z "$GOT" ] && [ "$CODE" = "200" ] && [[ "$URL" != *bbbike* ]]; then
+              curl -sSL --retry 3 --max-time 900 -o "$PBF" "$URL" && GOT="$URL"
+            fi
+          done
+          echo "" >> out/REPORT.md
+          echo "Downloaded from: ${GOT:-NONE}" | tee -a out/REPORT.md
+          echo "" >> out/REPORT.md
+          test -s "$PBF"
           START=$(date +%s)
-          java -Xmx12g -jar planetiler.jar --download --area=thailand --output=thailand.pmtiles --force 2>&1 | tail -25
+          java -Xmx12g -jar planetiler.jar --download --osm-path="$PBF" --output=thailand.pmtiles --force 2>&1 | tail -25
           END=$(date +%s)
-          PBF=$(ls data/sources/*thailand*.osm.pbf | head -1)
           pmtiles extract thailand.pmtiles nan.pmtiles --bbox=100.3,17.9,101.4,19.65
           {
             echo "## Offline map build (planetiler → PMTiles)"

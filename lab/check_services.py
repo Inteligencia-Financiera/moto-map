@@ -93,8 +93,8 @@ def routing():
     body = {"locations": [{"lon": a[0], "lat": a[1]}, {"lon": b[0], "lat": b[1]}],
             "costing": "motorcycle", "units": "kilometers"}
     try:
-        r = requests.get("https://valhalla1.openstreetmap.de/route", params={"json": json.dumps(body)},
-                         headers={**UA, "Origin": ORIGIN}, timeout=60)
+        r = requests.post("https://valhalla1.openstreetmap.de/route", data=json.dumps(body),
+                          headers={**UA, "Origin": ORIGIN, "Content-Type": "text/plain"}, timeout=60)
         d = r.json()
         if "trip" not in d:
             raise RuntimeError(f"HTTP {r.status_code}, CORS `{cors(r)}`, answer: {str(d)[:300]}")
