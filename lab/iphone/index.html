@@ -42,6 +42,12 @@
   <button onclick="Lab.copyResults()">Copiar resultados</button>
 </div>
 
+<div class="card"><h2>0. Diagnóstico del mapa</h2>
+  <p>Comprueba WebGL y si el iPhone llega a cada servicio del mapa. Tarda unos 20 segundos.</p>
+  <button onclick="Lab.diagnose()">Diagnosticar</button>
+  <button class="secondary" onclick="Lab.reset()">Reiniciar laboratorio</button>
+  <div id="map-diag" class="map"></div><pre id="out-diag"></pre></div>
+
 <div class="card"><h2>1. Instalación</h2>
   <p>Ábrela desde el icono de la pantalla de inicio (Compartir → Añadir a pantalla de inicio).</p>
   <button onclick="Lab.install()">Comprobar</button><pre id="out-install"></pre></div>
@@ -49,7 +55,9 @@
 <div class="card"><h2>2. Almacenamiento</h2>
   <p>Cuánto espacio deja iOS y si aguanta escribir un archivo grande (se borra después).</p>
   <button onclick="Lab.storage(300)">Probar 300 MB</button>
-  <button class="secondary" onclick="Lab.storage(1000)">Probar 1 GB</button><pre id="out-storage"></pre></div>
+  <button class="secondary" onclick="Lab.storage(1000)">Probar 1 GB</button>
+  <button class="secondary" onclick="Lab.storageOpfs(1000)">Probar 1 GB (OPFS)</button>
+  <button class="secondary" onclick="Lab.storageOpfs(2000)">Probar 2 GB (OPFS)</button><pre id="out-storage"></pre></div>
 
 <div class="card"><h2>3. Pantalla siempre encendida</h2>
   <p>Activa "Keep screen on" y deja el móvil quieto 2 minutos: no debería apagarse.</p>

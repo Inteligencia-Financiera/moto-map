@@ -1,7 +1,7 @@
 // Service worker for the lab: keeps the app usable offline.
 // App files are precached; map libraries, styles and fonts are cached the
 // first time they are used, so an offline test works after one online visit.
-const APP_CACHE = 'lab-app-v2';
+const APP_CACHE = 'lab-app-v3';
 const RUNTIME_CACHE = 'lab-runtime-v1';
 const APP_FILES = ['./', './index.html', './app.js', './config.js', './manifest.webmanifest',
   './icon-180.png', './icon-512.png'];

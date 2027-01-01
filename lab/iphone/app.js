@@ -74,6 +74,9 @@ function bilingualLabels(map, canvas) {
   }
 }
 
+window.addEventListener('error', (e) => result('Error JS', false, `${e.message} (${e.filename}:${e.lineno})`));
+window.addEventListener('unhandledrejection', (e) => result('Error JS (promesa)', false, String(e.reason && e.reason.message || e.reason)));
+
 const protocol = new pmtiles.Protocol();
 maplibregl.addProtocol('pmtiles', protocol.tile);
 
@@ -123,6 +126,98 @@ const Lab = {
       log(id, 'Error: ' + e.message, 'bad');
       result(`2 Almacenamiento ${sizeMb} MB`, false, e.message);
     }
+  },
+
+  async storageOpfs(sizeMb) {
+    const id = 'storage';
+    const test = `2 Almacenamiento OPFS ${sizeMb} MB`;
+    try {
+      const dir = await navigator.storage.getDirectory();
+      const handle = await dir.getFileHandle('storage-test.bin', { create: true });
+      const w = await handle.createWritable();
+      const chunk = new Uint8Array(4 * 1048576).fill(7);
+      const t0 = performance.now();
+      for (let done = 0; done < sizeMb; done += 4) await w.write(chunk);
+      await w.close();
+      const file = await handle.getFile();
+      const secs = ((performance.now() - t0) / 1000).toFixed(1);
+      const ok = file.size >= sizeMb * 1048576;
+      log(id, `OPFS: escrito ${mb(file.size)} en ${secs} s`, ok ? 'ok' : 'bad');
+      await dir.removeEntry('storage-test.bin');
+      log(id, 'Archivo de prueba OPFS borrado.');
+      result(test, ok, `${mb(file.size)} en ${secs} s`);
+    } catch (e) {
+      log(id, 'OPFS error: ' + e.message, 'bad');
+      result(test, false, e.message);
+      try { await (await navigator.storage.getDirectory()).removeEntry('storage-test.bin'); } catch { /* ignore */ }
+    }
+  },
+
+  async diagnose() {
+    const id = 'diag';
+    const c = document.createElement('canvas');
+    const gl2 = c.getContext('webgl2');
+    const gl = gl2 || document.createElement('canvas').getContext('webgl');
+    let renderer = '-';
+    if (gl) {
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      renderer = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+    }
+    log(id, `WebGL2: ${gl2 ? 'sí' : 'no'} · WebGL: ${gl ? 'sí' : 'no'} · GPU: ${renderer}`, gl ? 'ok' : 'bad');
+    log(id, `MapLibre ${maplibregl.getVersion ? maplibregl.getVersion() : '?'} · conexión: ${navigator.onLine ? 'sí' : 'no'}`);
+    result('0 WebGL', !!gl, gl2 ? 'WebGL2' : gl ? 'solo WebGL1' : 'sin WebGL');
+
+    const timed = async (label, url, opts) => {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 15000);
+      const t0 = performance.now();
+      try {
+        const r = await fetch(url, { ...opts, signal: ctrl.signal, cache: 'no-store' });
+        const buf = await r.arrayBuffer();
+        const ms = Math.round(performance.now() - t0);
+        log(id, `${label}: HTTP ${r.status}, ${buf.byteLength} bytes, ${ms} ms`, r.ok ? 'ok' : 'bad');
+        return { ok: r.ok, buf };
+      } catch (e) {
+        log(id, `${label}: FALLA (${e.name === 'AbortError' ? 'sin respuesta en 15 s' : e.message})`, 'bad');
+        return { ok: false };
+      } finally { clearTimeout(timer); }
+    };
+    const st = await timed('Estilo', STYLE_URL);
+    const tj = await timed('TileJSON', 'https://tiles.openfreemap.org/planet');
+    if (tj.ok) {
+      const tpl = JSON.parse(new TextDecoder().decode(tj.buf)).tiles[0];
+      await timed('Tesela (Nan z9)', tpl.replace('{z}', 9).replace('{x}', 399).replace('{y}', 228));
+    }
+    if (st.ok) {
+      const style = JSON.parse(new TextDecoder().decode(st.buf));
+      await timed('Fuente', style.glyphs.replace('{fontstack}', 'Noto Sans Regular').replace('{range}', '0-255'));
+      if (typeof style.sprite === 'string') await timed('Iconos', style.sprite + '.json');
+    }
+    await timed('Librería MapLibre (unpkg)', 'https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js');
+
+    log(id, 'Creando un mapa de prueba…');
+    try {
+      if (this._diag) this._diag.remove();
+      const map = new maplibregl.Map({ container: 'map-diag', style: STYLE_URL, center: [100.77, 18.78], zoom: 9 });
+      this._diag = map;
+      this.watchMap(map, id);
+      map.once('idle', () => result('0 Mapa de prueba', true, 'se dibuja'));
+    } catch (e) {
+      log(id, 'No se pudo crear el mapa: ' + e.message, 'bad');
+      result('0 Mapa de prueba', false, e.message);
+    }
+  },
+
+  async reset() {
+    if (!confirm('Borrar la caché del laboratorio, los mapas descargados y recargar?')) return;
+    const regs = await navigator.serviceWorker.getRegistrations();
+    await Promise.all(regs.map((r) => r.unregister()));
+    await Promise.all((await caches.keys()).map((k) => caches.delete(k)));
+    try {
+      const dir = await navigator.storage.getDirectory();
+      for await (const key of dir.keys()) await dir.removeEntry(key);
+    } catch { /* ignore */ }
+    location.reload();
   },
 
   async wakeLock() {
@@ -180,6 +275,7 @@ const Lab = {
     this._online = map;
     this._onlineCanvas = canvas;
     log(id, 'Modo de nombres: ' + (canvas ? 'canvas (texto del navegador)' : 'MapLibre'));
+    this.watchMap(map, id);
     map.on('load', () => bilingualLabels(map, canvas));
     map.once('idle', () => {
       const s = ((performance.now() - t0) / 1000).toFixed(1);
@@ -194,6 +290,9 @@ const Lab = {
     return `${CFG.WORKER_URL.replace(/\/$/, '')}/map/${CFG.RELEASE_TAG}/${name}`;
   },
 
+  // Offline maps are stored as files in the Origin Private File System (OPFS).
+  async opfsDir() { return navigator.storage.getDirectory(); },
+
   async downloadMap(name) {
     const id = 'offline';
     const url = this.mapUrl(name);
@@ -205,24 +304,23 @@ const Lab = {
       const t0 = performance.now();
       const resp = await fetch(url);
       if (!resp.ok) throw new Error('HTTP ' + resp.status);
-      const [counting, storing] = resp.body.tee();
-      const reader = counting.getReader();
-      let got = 0;
-      const progress = (async () => {
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          got += value.length;
-          document.getElementById('out-offline').lastChild.textContent =
-            `Descargando… ${mb(got)} / ${mb(size)}`;
-        }
-      })();
       log(id, 'Descargando…');
-      const cache = await caches.open(MAPS_CACHE);
-      await Promise.all([progress, cache.put(name, new Response(storing, {
-        headers: { 'Content-Type': 'application/octet-stream', 'Content-Length': String(size) } }))]);
+      const progressLine = document.getElementById('out-offline').lastChild;
+      let got = 0;
+      const counter = new TransformStream({
+        transform(chunk, ctrl) {
+          got += chunk.length;
+          progressLine.textContent = `Descargando… ${mb(got)} / ${mb(size)}`;
+          ctrl.enqueue(chunk);
+        },
+      });
+      const dir = await this.opfsDir();
+      const handle = await dir.getFileHandle(name, { create: true });
+      const writable = await handle.createWritable();
+      await resp.body.pipeThrough(counter).pipeTo(writable);
       const s = ((performance.now() - t0) / 1000).toFixed(0);
-      log(id, `Descargado ${mb(got)} en ${s} s y guardado en el teléfono.`, 'ok');
+      log(id, `Descargado ${mb(got)} en ${s} s y guardado en el teléfono (OPFS).`, 'ok');
+      await this.cacheStyleAssets();
       result('6 Descarga desde Releases', true, `${mb(got)} en ${s} s`);
     } catch (e) {
       log(id, 'Error: ' + e.message, 'bad');
@@ -230,28 +328,65 @@ const Lab = {
     }
   },
 
+  // Save the style and fetch sprites and common font ranges once, so the
+  // service worker keeps them for offline use.
+  async cacheStyleAssets() {
+    const id = 'offline';
+    try {
+      const style = await (await fetch(STYLE_URL)).json();
+      const dir = await this.opfsDir();
+      const w = await (await dir.getFileHandle('style.json', { create: true })).createWritable();
+      await w.write(JSON.stringify(style)); await w.close();
+      const urls = [];
+      if (typeof style.sprite === 'string') {
+        for (const sfx of ['.json', '.png', '@2x.json', '@2x.png']) urls.push(style.sprite + sfx);
+      }
+      const stacks = new Set();
+      for (const l of style.layers) {
+        const f = l.layout && l.layout['text-font'];
+        if (Array.isArray(f) && typeof f[0] === 'string') stacks.add(f.join(','));
+      }
+      for (const st of stacks) {
+        for (const r of ['0-255', '256-511', '3584-3839', '8192-8447']) {
+          urls.push(style.glyphs.replace('{fontstack}', encodeURIComponent(st)).replace('{range}', r));
+        }
+      }
+      const res = await Promise.allSettled(urls.map((u) => fetch(u)));
+      log(id, `Estilo, iconos y fuentes guardados para usar sin conexión (${res.filter((r) => r.status === 'fulfilled').length}/${urls.length}).`);
+    } catch (e) {
+      log(id, 'No se pudo guardar el estilo: ' + e.message, 'warn');
+    }
+  },
+
   async showOffline(name) {
     const id = 'offline';
     try {
-      const cache = await caches.open(MAPS_CACHE);
-      const resp = await cache.match(name);
-      if (!resp) { log(id, 'Todavía no está descargado.', 'warn'); return; }
-      const file = new File([await resp.blob()], name);
+      const dir = await this.opfsDir();
+      let file;
+      try { file = await (await dir.getFileHandle(name)).getFile(); } catch { file = null; }
+      if (!file) { log(id, 'Todavía no está descargado.', 'warn'); return; }
+      log(id, `Archivo en el teléfono: ${mb(file.size)}. Conexión: ${navigator.onLine ? 'sí' : 'NO (modo avión)'}`);
       const archive = new pmtiles.PMTiles(new pmtiles.FileSource(file));
+      const header = await archive.getHeader();
+      log(id, `Mapa válido: zoom ${header.minZoom}–${header.maxZoom}`);
       protocol.add(archive);
-      const style = await (await fetch(STYLE_URL)).json();
+      let style;
+      try { style = JSON.parse(await (await (await dir.getFileHandle('style.json')).getFile()).text()); }
+      catch { style = await (await fetch(STYLE_URL)).json(); }
       for (const [key, src] of Object.entries(style.sources)) {
         if (src.type === 'vector') style.sources[key] = { type: 'vector', url: 'pmtiles://' + name };
         else delete style.sources[key];
       }
       style.layers = style.layers.filter((l) => !l.source || style.sources[l.source]);
+      if (this._offline) this._offline.remove();
       const map = new maplibregl.Map({ container: 'map-offline', style, center: [100.77, 18.78], zoom: 11 });
-      map.on('load', () => bilingualLabels(map));
+      this._offline = map;
+      this.watchMap(map, id);
+      map.on('load', () => bilingualLabels(map, true));
       map.once('idle', () => {
         log(id, `Mostrando mapa desde el teléfono (${navigator.onLine ? 'con' : 'SIN'} conexión).`, 'ok');
         result('6 Mapa sin conexión', true, navigator.onLine ? 'funciona (repite en modo avión)' : 'funciona en modo avión');
       });
-      map.on('error', (e) => log(id, 'Error: ' + (e.error && e.error.message), 'bad'));
     } catch (e) {
       log(id, 'Error: ' + e.message, 'bad');
       result('6 Mapa sin conexión', false, e.message);
@@ -259,10 +394,29 @@ const Lab = {
   },
 
   async deleteMap(name) {
+    try { await (await this.opfsDir()).removeEntry(name); } catch { /* not there */ }
     await (await caches.open(MAPS_CACHE)).delete(name);
     const est = await navigator.storage.estimate();
     log('offline', `Borrado. Usado ahora: ${mb(est.usage)}`);
   },
+
+  // Log what a map is doing, to find out why it does not show.
+  watchMap(map, id) {
+    const t0 = performance.now();
+    const t = () => ((performance.now() - t0) / 1000).toFixed(1) + ' s';
+    const seen = new Set();
+    for (const ev of ['styledata', 'load', 'idle', 'webglcontextlost']) {
+      map.on(ev, () => { if (!seen.has(ev)) { seen.add(ev); log(id, `· evento ${ev} a los ${t()}`); } });
+    }
+    map.on('error', (e) => log(id, `· error a los ${t()}: ${(e.error && e.error.message) || e.message || e}`, 'bad'));
+    setTimeout(() => {
+      if (seen.has('idle')) return;
+      const c = map.getCanvas();
+      log(id, `· a los 20 s: estilo cargado=${map.isStyleLoaded()}, teselas cargadas=${map.areTilesLoaded()}, ` +
+        `lienzo ${c.width}x${c.height}`, 'warn');
+    }, 20000);
+  },
+
 
   async routing() {
     const id = 'routing';
