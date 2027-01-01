@@ -35,14 +35,14 @@ Objetivo: comprobar que **todo lo que va a usar la app funciona** antes de escri
 | Almacenamiento | ✅ | Cuota de 39 GB, persistente. **OPFS: 1 GB en 4,8 s y 2 GB en 23 s.** La Cache API falla con 1 GB y deja la app en mal estado → **decisión: mapas en OPFS** |
 | Mapa online (normal y canvas) | ✅ | Carga en menos de 1 s |
 | Descarga desde Releases (vía Worker) | ✅ | Nan (9 MB) en 1 s, guardado en OPFS |
-| Mapa desde el archivo del teléfono | ✅ | Se dibuja desde OPFS. *Falta confirmarlo en modo avión con el Wi-Fi apagado* |
+| Mapa desde el archivo del teléfono | ✅ | Se dibuja desde OPFS, **también en modo avión** |
 | Rutas OSRM (FOSSGIS) | ✅ | 60,2 km en 0,8 s |
 | Rutas Valhalla (FOSSGIS, moto) | ⚠️ | "Load failed" en el iPhone, pero funciona en WebKit y Chrome. Repetir. **Decisión: OSRM como principal y Valhalla como alternativa** |
 | Google: login + crear hoja + escribir + leer | ✅ | Con el permiso `drive.file`. La app encuentra su hoja en Drive |
 | Mapa bajo demanda desde el iPhone | ✅ | Worker → GitHub Actions |
 | Pantalla siempre encendida | ⏳ | Activado; falta confirmar a mano que no se apaga |
 | GPS | ⏳ | Permiso denegado guardado; hay que borrar los datos del sitio y volver a instalar |
-| Jemer en modo canvas (visual) | ⏳ | Falta confirmación visual |
+| Jemer en modo canvas (visual) | ✅ | Phnom Penh: el jemer sale bien escrito y los nombres más grandes se leen bien → **decisión: nombres de lugares en modo canvas** |
 
 ## Pendiente (necesita tu iPhone y la puesta en marcha de `docs/SETUP.md`)
 
