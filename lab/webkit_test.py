@@ -24,6 +24,11 @@ def main():
             page.on("pageerror", lambda e, n=name: lines.append(f"[{n}] PAGE ERROR: {e}"))
             page.on("requestfailed", lambda r, n=name: lines.append(f"[{n}] REQUEST FAILED: {r.url} {r.failure}"))
             page.goto(url, wait_until="networkidle")
+            # Second visit: now the service worker controls the page, as on the phone.
+            page.wait_for_timeout(3000)
+            page.reload(wait_until="networkidle")
+            lines.append(f"[{name}] controlled by service worker: "
+                         f"{page.evaluate('() => !!navigator.serviceWorker.controller')}")
             gl = page.evaluate("""() => { const c = document.createElement('canvas');
                 return { webgl2: !!c.getContext('webgl2'), webgl1: !!document.createElement('canvas').getContext('webgl') }; }""")
             lines.append(f"[{name}] WebGL support: {gl}")
